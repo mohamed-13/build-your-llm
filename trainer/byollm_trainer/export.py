@@ -66,22 +66,32 @@ def model_card(spec: dict[str, Any], summary: dict[str, Any] | None, data_report
     def fmt(v, nd=4):
         return f"{v:.{nd}f}" if isinstance(v, float) else ("–" if v is None else str(v))
 
-    load = (
-        f"```python\nfrom peft import AutoPeftModelForCausalLM\nfrom transformers import AutoTokenizer\n\n"
-        f"model = AutoPeftModelForCausalLM.from_pretrained(\"REPO_ID\")\n"
-        f"tokenizer = AutoTokenizer.from_pretrained(\"REPO_ID\")\n```"
-        if is_adapter else
-        f"```python\nfrom transformers import AutoModelForCausalLM, AutoTokenizer\n\n"
-        f"model = AutoModelForCausalLM.from_pretrained(\"REPO_ID\")\n"
-        f"tokenizer = AutoTokenizer.from_pretrained(\"REPO_ID\")\n```"
-    )
-    tags = ["build-your-llm", method, "text-generation"] + (["peft", "lora"] if is_adapter else [])
-    front = "---\n" + f"base_model: {base}\n" + ("library_name: peft\n" if is_adapter else "") + \
+    task = spec.get("task", "text_sft")
+    model_cls, aux_cls, pipeline = {
+        "text_sft": ("AutoModelForCausalLM", "AutoTokenizer", "text-generation"),
+        "vlm_sft": ("AutoModelForImageTextToText", "AutoProcessor", "image-text-to-text"),
+        "image_cls": ("AutoModelForImageClassification", "AutoImageProcessor", "image-classification"),
+    }[task]
+    if is_adapter and task == "text_sft":
+        load = (f"```python\nfrom peft import AutoPeftModelForCausalLM\nfrom transformers import AutoTokenizer\n\n"
+                f"model = AutoPeftModelForCausalLM.from_pretrained(\"REPO_ID\")\n"
+                f"tokenizer = AutoTokenizer.from_pretrained(\"REPO_ID\")\n```")
+    elif is_adapter:
+        load = (f"```python\nfrom peft import PeftModel\nfrom transformers import {model_cls}, {aux_cls}\n\n"
+                f"base = {model_cls}.from_pretrained(\"{base}\")\n"
+                f"model = PeftModel.from_pretrained(base, \"REPO_ID\")\n"
+                f"processor = {aux_cls}.from_pretrained(\"REPO_ID\")\n```")
+    else:
+        load = (f"```python\nfrom transformers import {model_cls}, {aux_cls}\n\n"
+                f"model = {model_cls}.from_pretrained(\"REPO_ID\")\n"
+                f"processor = {aux_cls}.from_pretrained(\"REPO_ID\")\n```")
+    tags = list(dict.fromkeys(["build-your-llm", method, pipeline] + (["peft", "lora"] if is_adapter else [])))
+    front = "---\n" + f"base_model: {base}\n" + ("library_name: peft\n" if is_adapter else "") + f"pipeline_tag: {pipeline}\n" + \
         "tags:\n" + "".join(f"- {x}\n" for x in tags) + "---\n\n"
     return front + f"""# {base.split('/')[-1]} fine-tuned ({method.upper()})
 
 {'A LoRA adapter for' if is_adapter else 'A merged, standalone fine-tune of'} [{base}](https://huggingface.co/{base}),
-trained with [Build Your LLM](https://github.com) on the owner's own compute.
+trained with [Build Your LLM](https://github.com/mohamed-13/build-your-llm) on the owner's own compute.
 
 ## Training
 
