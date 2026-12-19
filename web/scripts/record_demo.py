@@ -61,7 +61,9 @@ def sse(method, path, body=None):
     out = []
     for line in raw.decode("utf-8").splitlines():
         if line.startswith("data: {"):
-            out.append(json.loads(line[6:]))
+            ev = json.loads(line[6:])
+            if ev.get("type"):  # skip the stream's empty end marker
+                out.append(ev)
     return out
 
 

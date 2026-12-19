@@ -16,6 +16,10 @@ What it does, end to end:
 
 > **Status: M0–M4 done.** Verified on CPU and on Modal GPUs (T4 for text QLoRA, vision-language QLoRA and image classification; A10G for the benchmark). RunPod is built but held for v1.1. Docker packaging is written but untested. See [SPEC.md](SPEC.md).
 
+| A QLoRA run on a Modal T4: live loss, measured vs planned memory, base vs fine-tuned | An image classifier: confusion matrix and a playground |
+|---|---|
+| ![Run page](docs/img/run-modal-t4.png) | ![Image classifier](docs/img/run-image-classifier.png) |
+
 ## Benchmark: full fine-tuning vs LoRA vs QLoRA
 
 Qwen2.5-1.5B-Instruct, text-to-SQL ([b-mc2/sql-create-context](https://huggingface.co/datasets/b-mc2/sql-create-context), 2,000 train rows, 200 held out), Modal A10G (24 GB), measured with this app's own training code. Accuracy is exact-match SQL on the 200 held-out questions.
@@ -37,6 +41,8 @@ Qwen2.5-1.5B-Instruct, text-to-SQL ([b-mc2/sql-create-context](https://huggingfa
 | QLoRA | batch 8 | 14.76 GB | 63 s (+10%) | 1,926 tok/s | 66.0% |
 
 Takeaways: LoRA and QLoRA cut training memory by **57–63%** with accuracy within 1–4 points of full fine-tuning. At equal settings they are not much faster (all three still run the full forward and backward pass). LoRA becomes **~20% faster** when its memory savings go into a bigger batch. QLoRA trades speed for the smallest footprint.
+
+![Benchmark page](docs/img/benchmark.png)
 
 The pre-flight estimate was within 7% for full fine-tuning and every checkpointed run. With checkpointing off, the LoRA runs used far more memory than predicted, because PEFT's LoRA dropout keeps a copy of every adapted layer's input. The estimator is now calibrated on these runs (within 14% on all seven measured runs). The Benchmark page in the app shows both predictions.
 
