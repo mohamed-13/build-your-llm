@@ -1,0 +1,13 @@
+instruction,input,output
+"Classify the sentiment of this review as positive, negative or neutral.",The delivery was late and the box was crushed.,negative
+"Classify the sentiment of this review as positive, negative or neutral.","Great quality, would buy again!",positive
+"Classify the sentiment of this review as positive, negative or neutral.","It works, nothing special.",neutral
+"Classify the sentiment of this review as positive, negative or neutral.",Support never answered my emails.,negative
+"Classify the sentiment of this review as positive, negative or neutral.",Arrived a day early and fits perfectly.,positive
+"Classify the sentiment of this review as positive, negative or neutral.",The color is slightly different from the photo.,neutral
+"Classify the sentiment of this review as positive, negative or neutral.",Broke after two uses.,negative
+"Classify the sentiment of this review as positive, negative or neutral.",Best purchase I've made this year.,positive
+"Classify the sentiment of this review as positive, negative or neutral.",Packaging was fine.,neutral
+"Classify the sentiment of this review as positive, negative or neutral.","Refund took a month, very frustrating.",negative
+"Classify the sentiment of this review as positive, negative or neutral.","Exactly as described, thank you!",positive
+"Classify the sentiment of this review as positive, negative or neutral.",Average battery life.,neutral

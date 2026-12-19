@@ -1,0 +1,23 @@
+# docker compose up   ->   http://localhost:3000
+#
+# The app is published on 127.0.0.1 only, so nothing on your network can reach it.
+# To use it on a cloud VM, open an SSH tunnel:  ssh -L 3000:localhost:3000 you@your-vm
+# (see SPEC.md §5 for Tailscale and the public HTTPS profile, coming in M5).
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.app
+    image: build-your-llm:local
+    ports:
+      - "127.0.0.1:${BYOLLM_PORT:-3000}:3000"
+    volumes:
+      - byollm-data:/data              # datasets, runs, database, encrypted keys, model cache
+    environment:
+      BYOLLM_SECRET_KEY: ${BYOLLM_SECRET_KEY:-}         # optional: otherwise generated into the volume
+      BYOLLM_ADMIN_PASSWORD: ${BYOLLM_ADMIN_PASSWORD:-}
+    restart: unless-stopped
+
+volumes:
+  byollm-data:

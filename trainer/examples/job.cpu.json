@@ -1,0 +1,13 @@
+{
+  "job_id": "demo_cpu_lora",
+  "task": "text_sft",
+  "base_model": "HuggingFaceTB/SmolLM2-135M-Instruct",
+  "method": "lora",
+  "dataset": { "uri": "examples/nl2mongo_chat.jsonl", "eval_split": 0.15, "max_seq_len": 256 },
+  "lora": { "r": 8, "alpha": 16 },
+  "train": { "epochs": 2, "lr": 3e-4, "batch_size": 4, "grad_accum": 1, "logging_steps": 2,
+             "gradient_checkpointing": false },
+  "eval": { "every_steps": 6 },
+  "output": { "uri": "runs/demo_cpu_lora" },
+  "compute": { "backend": "local" }
+}

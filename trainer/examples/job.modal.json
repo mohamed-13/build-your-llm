@@ -1,0 +1,12 @@
+{
+  "job_id": "demo_modal_qlora",
+  "task": "text_sft",
+  "base_model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "method": "qlora",
+  "dataset": { "uri": "examples/nl2mongo_chat.jsonl", "eval_split": 0.15, "max_seq_len": 512 },
+  "lora": { "r": 16, "alpha": 32 },
+  "train": { "epochs": 3, "lr": 2e-4, "batch_size": 4, "grad_accum": 2, "logging_steps": 2 },
+  "eval": { "every_steps": 5 },
+  "output": { "uri": "runs/demo_modal_qlora" },
+  "compute": { "backend": "modal", "gpu": "T4", "timeout_min": 30 }
+}

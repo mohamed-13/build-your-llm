@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+data/
+runs/
+*.egg-info/
+.env
+secret.key
+node_modules/
+web/dist/
+*.zip.extracted/
+*.tmp/
+.claude/

@@ -1,0 +1,30 @@
+{"prompt": "All orders over $500", "completion": "db.orders.find({ total: { $gt: 500 } })"}
+{"prompt": "Customers from Texas", "completion": "db.customers.find({ state: \"TX\" })"}
+{"prompt": "How many products are out of stock?", "completion": "db.products.countDocuments({ stock: 0 })"}
+{"prompt": "The 10 most expensive products", "completion": "db.products.find().sort({ price: -1 }).limit(10)"}
+{"prompt": "Orders placed in December 2026", "completion": "db.orders.find({ createdAt: { $gte: ISODate(\"2026-12-01\"), $lt: ISODate(\"2027-01-01\") } })"}
+{"prompt": "Total revenue by region", "completion": "db.orders.aggregate([{ $group: { _id: \"$region\", revenue: { $sum: \"$total\" } } }])"}
+{"prompt": "Customers who signed up this year", "completion": "db.customers.find({ signupDate: { $gte: ISODate(\"2026-01-01\") } })"}
+{"prompt": "Products in the electronics category under $100", "completion": "db.products.find({ category: \"electronics\", price: { $lt: 100 } })"}
+{"prompt": "Average order value", "completion": "db.orders.aggregate([{ $group: { _id: null, avg: { $avg: \"$total\" } } }])"}
+{"prompt": "Orders that are still pending", "completion": "db.orders.find({ status: \"pending\" })"}
+{"prompt": "Number of orders per customer", "completion": "db.orders.aggregate([{ $group: { _id: \"$customerId\", orders: { $sum: 1 } } }])"}
+{"prompt": "Customers with no email address", "completion": "db.customers.find({ email: { $exists: false } })"}
+{"prompt": "Products whose name contains 'phone'", "completion": "db.products.find({ name: { $regex: \"phone\", $options: \"i\" } })"}
+{"prompt": "Cancelled orders from last month", "completion": "db.orders.find({ status: \"cancelled\", createdAt: { $gte: ISODate(\"2026-11-01\"), $lt: ISODate(\"2026-12-01\") } })"}
+{"prompt": "The 5 customers who spent the most", "completion": "db.orders.aggregate([{ $group: { _id: \"$customerId\", spent: { $sum: \"$total\" } } }, { $sort: { spent: -1 } }, { $limit: 5 }])"}
+{"prompt": "Products with fewer than 10 units left", "completion": "db.products.find({ stock: { $lt: 10 } })"}
+{"prompt": "Orders shipped to California or Oregon", "completion": "db.orders.find({ shipState: { $in: [\"CA\", \"OR\"] } })"}
+{"prompt": "Count customers by country", "completion": "db.customers.aggregate([{ $group: { _id: \"$country\", count: { $sum: 1 } } }])"}
+{"prompt": "Most recent order", "completion": "db.orders.find().sort({ createdAt: -1 }).limit(1)"}
+{"prompt": "Products priced between $20 and $50", "completion": "db.products.find({ price: { $gte: 20, $lte: 50 } })"}
+{"prompt": "Orders with more than 3 items", "completion": "db.orders.find({ \"items.3\": { $exists: true } })"}
+{"prompt": "Distinct product categories", "completion": "db.products.distinct(\"category\")"}
+{"prompt": "Customers whose name starts with A", "completion": "db.customers.find({ name: { $regex: \"^A\" } })"}
+{"prompt": "Revenue per month in 2026", "completion": "db.orders.aggregate([{ $match: { createdAt: { $gte: ISODate(\"2026-01-01\") } } }, { $group: { _id: { $month: \"$createdAt\" }, revenue: { $sum: \"$total\" } } }, { $sort: { _id: 1 } }])"}
+{"prompt": "Orders paid by credit card", "completion": "db.orders.find({ paymentMethod: \"credit_card\" })"}
+{"prompt": "Products never ordered", "completion": "db.products.aggregate([{ $lookup: { from: \"orders\", localField: \"_id\", foreignField: \"items.productId\", as: \"o\" } }, { $match: { o: { $size: 0 } } }])"}
+{"prompt": "Customers with more than 5 orders", "completion": "db.orders.aggregate([{ $group: { _id: \"$customerId\", n: { $sum: 1 } } }, { $match: { n: { $gt: 5 } } }])"}
+{"prompt": "Largest single order", "completion": "db.orders.find().sort({ total: -1 }).limit(1)"}
+{"prompt": "Products with a rating of 4.5 or higher", "completion": "db.products.find({ rating: { $gte: 4.5 } })"}
+{"prompt": "Orders delivered late", "completion": "db.orders.find({ $expr: { $gt: [\"$deliveredAt\", \"$promisedAt\"] } })"}
