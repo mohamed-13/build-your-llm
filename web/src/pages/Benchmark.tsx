@@ -44,7 +44,7 @@ export default function Benchmark() {
       <div className="bench-grid">
         <Bars title="Peak GPU memory" unit="GB" runs={runs} get={(x) => x.peak_mem_gb} base={full?.peak_mem_gb} lower />
         <Bars title="Training time" unit="s" runs={runs} get={(x) => x.train_runtime_s} base={full?.train_runtime_s} lower />
-        <Bars title="Exact-match SQL accuracy" unit="%" runs={runs} get={(x) => (x.exact_match ?? 0) * 100} base={(full?.exact_match ?? 0) * 100} />
+        <Bars title="Exact-match SQL accuracy" unit="%" runs={runs} get={(x) => (x.exact_match ?? 0) * 100} base={(full?.exact_match ?? 0) * 100} points />
         <Bars title="Trainable parameters" unit="M" runs={runs} get={(x) => x.trainable_params / 1e6} base={full?.trainable_params / 1e6} lower />
       </div>
 
@@ -100,7 +100,7 @@ export default function Benchmark() {
   )
 }
 
-function Bars({ title, unit, runs, get, base, lower }: { title: string; unit: string; runs: (readonly [string, Run])[]; get: (r: Run) => number; base?: number; lower?: boolean }) {
+function Bars({ title, unit, runs, get, base, lower, points }: { title: string; unit: string; runs: (readonly [string, Run])[]; get: (r: Run) => number; base?: number; lower?: boolean; points?: boolean }) {
   const max = Math.max(...runs.map(([, x]) => get(x)), 1e-9)
   return (
     <section className="card">
@@ -108,20 +108,20 @@ function Bars({ title, unit, runs, get, base, lower }: { title: string; unit: st
       <div className="bench-bars">
         {runs.map(([m, x]) => {
           const v = get(x)
-          const d = base && m !== 'full' ? ((v - base) / base) * 100 : null
+          const d = base && m !== 'full' ? (points ? v - base : ((v - base) / base) * 100) : null
           return (
             <div key={m} className="bench-row">
               <span>{LABEL[m]}</span>
               <span className="bench-bar"><i className={m === 'full' ? 'full' : ''} style={{ width: `${(100 * v) / max}%` }} /></span>
               <span className="small">
                 <b>{v >= 100 ? v.toFixed(0) : v.toFixed(v >= 10 ? 1 : 2)} {unit}</b>
-                {d != null && <span className={`muted`}> ({d > 0 ? '+' : ''}{d.toFixed(0)}%)</span>}
+                {d != null && <span className="muted"> ({d > 0 ? '+' : ''}{points ? `${d.toFixed(1)} pts` : `${d.toFixed(0)}%`})</span>}
               </span>
             </div>
           )
         })}
       </div>
-      <div className="muted small">{lower ? 'Lower is better.' : 'Higher is better.'} Percentages are vs full fine-tuning.</div>
+      <div className="muted small">{lower ? 'Lower is better.' : 'Higher is better.'} {points ? 'Points' : 'Percentages'} are vs full fine-tuning.</div>
     </section>
   )
 }

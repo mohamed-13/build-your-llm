@@ -9,6 +9,8 @@ same on Windows, macOS and Linux.
 
 from __future__ import annotations
 
+from byollm_trainer.events import finite
+
 import asyncio
 import json
 import os
@@ -88,6 +90,7 @@ class JobManager:
     # ------------------------------------------------------------------ events
 
     def record(self, job_id: str, event: dict[str, Any]) -> None:
+        event = finite(event)  # NaN / inf are not valid JSON for the browser
         with self._lock:
             seq = self.store.query("SELECT COALESCE(MAX(seq), 0) + 1 AS n FROM events WHERE job_id = ?",
                                    (job_id,))[0]["n"]

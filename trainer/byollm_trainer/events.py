@@ -56,7 +56,7 @@ class Emitter:
         self.sink = sink
 
     def _emit(self, type_: str, **fields: Any) -> None:
-        self.sink({"type": type_, "ts": round(time.time(), 3), **fields})
+        self.sink(finite({"type": type_, "ts": round(time.time(), 3), **fields}))
 
     def status(self, state: str, **extra: Any) -> None:
         assert state in STATES, state
@@ -80,3 +80,17 @@ class Emitter:
 
     def report(self, name: str, data: dict[str, Any]) -> None:
         self._emit("report", name=name, data=data)
+
+
+def finite(value: Any) -> Any:
+    """NaN / inf become None: they are not valid JSON (browsers reject them). Happens e.g. for
+    grad_norm on the first fp16 steps, which the gradient scaler skips."""
+    import math
+
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if isinstance(value, dict):
+        return {k: finite(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [finite(v) for v in value]
+    return value

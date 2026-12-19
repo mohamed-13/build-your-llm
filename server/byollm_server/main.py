@@ -21,6 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 
 from byollm_trainer.data import DataError, prepare
+from byollm_trainer.events import finite
 from byollm_trainer.estimate import GPUS, RUNPOD_GPUS, plan_job, plan_to_dict
 from byollm_trainer.spec import JobSpec
 from byollm_trainer.vision_data import open_dataset_root, prepare_images
@@ -411,7 +412,7 @@ def create_app(cfg: Config | None = None) -> FastAPI:
             try:
                 for ev in jobs.events(job_id, after):
                     last = ev["seq"]
-                    yield f"data: {json.dumps(ev)}\n\n"
+                    yield f"data: {json.dumps(finite(ev))}\n\n"
                 while True:
                     if (job_detail(job_id)["state"] in TERMINAL) and queue.empty():
                         yield "event: end\ndata: {}\n\n"
@@ -423,7 +424,7 @@ def create_app(cfg: Config | None = None) -> FastAPI:
                         continue
                     if ev["seq"] > last:
                         last = ev["seq"]
-                        yield f"data: {json.dumps(ev)}\n\n"
+                        yield f"data: {json.dumps(finite(ev))}\n\n"
             finally:
                 jobs.unsubscribe(job_id, queue)
 

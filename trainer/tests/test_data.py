@@ -164,3 +164,16 @@ def test_random_split_is_deterministic(tmp_path):
     a = [e.row for e in prepare(path, eval_split=0.25, seed=1)[1]]
     b = [e.row for e in prepare(path, eval_split=0.25, seed=1)[1]]
     assert a == b and len(a) == 10
+
+
+def test_events_never_carry_nan():
+    """grad_norm can be NaN on skipped fp16 steps; NaN is not valid JSON in the browser."""
+    import json
+
+    from byollm_trainer.events import Emitter, ListSink
+
+    sink = ListSink()
+    Emitter(sink).metric(step=1, loss=float("nan"), grad_norm=float("inf"), extra={"x": [float("-inf"), 1.0]})
+    e = sink.events[0]
+    assert e["loss"] is None and e["grad_norm"] is None and e["extra"]["x"] == [None, 1.0]
+    json.dumps(e, allow_nan=False)

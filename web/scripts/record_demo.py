@@ -182,7 +182,9 @@ def write(fx, t0) -> int:
     for f in (REPO / "bench" / "results").glob("*.json"):
         shutil.copy(f, REPO / "web" / "public" / "benchmark.json")  # the (single) published result
     OUT.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(fx, separators=(",", ":"))
+    from byollm_trainer.events import finite
+
+    text = json.dumps(finite(fx), separators=(",", ":"), allow_nan=False)  # browsers reject NaN
     text = scrub(text)
     (OUT / "fixtures.json").write_text(text, encoding="utf-8")
     print(f"[done] {len(text) / 1e6:.2f} MB, {len(fx['plans'])} plans, {time.time() - t0:.0f}s", file=sys.stderr)
