@@ -48,13 +48,16 @@ export default function ExportCard({ jobId, method, baseModel }: { jobId: string
   const isLora = method !== 'full'
 
   return (
-    <section className="card">
-      <h2>Export</h2>
+    <section className="card export-card" id="export">
+      <div className="card-head">
+        <h2>Happy with it? Take your model with you</h2>
+        <span className="muted small">Nothing leaves this machine unless you push it.</span>
+      </div>
       <div className="export-grid">
         <div className="export-item">
           <b>{isLora ? 'LoRA adapter' : 'Fine-tuned model'}</b>
           <div className="muted small">{isLora ? `Small file (MBs). Loads on top of ${baseModel}.` : 'The full model, ready to use.'}</div>
-          <a className="button" href={`/api/jobs/${jobId}/download?kind=${isLora ? 'adapter' : 'model'}`}>Download .zip</a>
+          <a className="button primary" href={`/api/jobs/${jobId}/download?kind=${isLora ? 'adapter' : 'model'}`}>Download {isLora ? 'adapter' : 'model'} (.zip)</a>
         </div>
         {isLora && (
           <div className="export-item">

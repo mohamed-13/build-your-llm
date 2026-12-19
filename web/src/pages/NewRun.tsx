@@ -1,3 +1,4 @@
+import Journey from '../components/Journey'
 import { useEffect, useMemo, useState } from 'react'
 import { api, ApiError, TASKS, usd, type Catalog, type Dataset, type Draft, type PlanResponse, type Suggestion, type Task } from '../api'
 import { go } from '../App'
@@ -125,7 +126,8 @@ export default function NewRun({ initialDataset }: { initialDataset?: string }) 
 
   return (
     <>
-      <h1>New fine-tune</h1>
+      <Journey current="model" />
+      <h1>Train a model</h1>
       <p className="lead">Pick data, a base model and where to train. You'll see memory, time and cost before anything runs.</p>
 
       <section className="card">
@@ -340,7 +342,7 @@ export default function NewRun({ initialDataset }: { initialDataset?: string }) 
                 </>
               ) : (
                 <button className="primary big" disabled={launching || (plan.plan.needs_approval && !approved)} onClick={() => launch()}>
-                  {launching ? 'Launching…' : 'Start fine-tuning'}
+                  {launching ? 'Launching…' : 'Start training'}
                 </button>
               )}
             </div>

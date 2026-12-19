@@ -92,7 +92,7 @@ uv run pytest -q
 uv run python examples/_make_vision_examples.py      # makes shapes_cls.zip and shapes_vlm.zip
 ```
 
-Upload either zip in **Datasets**, then **Fine-tune with this**: the form switches to the right task and models.
+Upload either zip in **Data**, then **Train a model with this**: the form switches to the right task and models.
 On a laptop CPU, DINOv2-small reached 100% on the held-out shapes in under 2 minutes; SmolVLM-256M runs at about 30 s per step.
 See [docs/data-formats.md](docs/data-formats.md) §2–3 for the zip layouts.
 

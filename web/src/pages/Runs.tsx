@@ -19,19 +19,19 @@ export default function Runs() {
   return (
     <>
       <div className="title-row">
-        <h1>Runs</h1>
-        <button className="primary" onClick={() => go('new')}>+ New fine-tune</button>
+        <h1>My models</h1>
+        <button className="primary" onClick={() => go('new')}>+ Train a model</button>
       </div>
       {jobs === null ? <div className="muted">Loading…</div> : jobs.length === 0 ? (
         <section className="card empty">
-          <h2>No runs yet</h2>
+          <h2>No models yet</h2>
           <p className="muted">Upload a dataset, pick a model, check the plan, and start. Tiny models train on this laptop's CPU in about a minute.</p>
           <div className="row"><button className="primary" onClick={() => go('datasets')}>Upload a dataset</button></div>
         </section>
       ) : (
         <section className="card">
           <table className="table">
-            <thead><tr><th>Run</th><th>Status</th><th>Where</th><th>Eval</th><th>Started</th></tr></thead>
+            <thead><tr><th>Model</th><th>Status</th><th>Where</th><th>Eval</th><th>Started</th></tr></thead>
             <tbody>
               {jobs.map((j) => (
                 <tr key={j.id} className="clickable" onClick={() => go(`runs/${j.id}`)}>

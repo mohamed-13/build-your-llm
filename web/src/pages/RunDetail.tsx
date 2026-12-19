@@ -1,3 +1,4 @@
+import Journey from '../components/Journey'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, type JobDetail, type JobEvent } from '../api'
 import LossChart from '../components/LossChart'
@@ -50,6 +51,7 @@ export default function RunDetail({ id }: { id: string }) {
 
   return (
     <>
+      <Journey current={state === 'succeeded' ? 'try' : 'train'} onRunPage />
       <div className="title-row">
         <div>
           <h1>{job.name}<span className={`pill big ${STATE_CLASS[state] ?? ''}`}>{state.replace('_', ' ')}</span></h1>
@@ -65,20 +67,20 @@ export default function RunDetail({ id }: { id: string }) {
             </button>
           )}
           {state === 'succeeded' && (
-            <a className="button primary" href={`/api/jobs/${id}/download?kind=${spec.method === 'full' ? 'model' : 'adapter'}`}>
+            <a className="button" href={`/api/jobs/${id}/download?kind=${spec.method === 'full' ? 'model' : 'adapter'}`}>
               Download {spec.method === 'full' ? 'model' : 'adapter'} (.zip)
             </a>
           )}
         </div>
       </div>
 
-      <div className="timeline">
+      {state !== 'succeeded' && <div className="timeline">
         {STEPS.filter((s) => spec.compute.backend !== 'local' || !['staging', 'provisioning'].includes(s)).map((s) => (
           <div key={s} className={`tl-step ${reached.has(s) || s === 'queued' ? 'done' : ''} ${s === state ? 'now' : ''}`}>
             <i />{s.replace('_', ' ')}
           </div>
         ))}
-      </div>
+      </div>}
 
       {failed && (
         <section className="card error-card">
@@ -88,27 +90,30 @@ export default function RunDetail({ id }: { id: string }) {
         </section>
       )}
 
-      <div className="metrics">
-        <Metric k="eval_loss" v={(job.summary?.eval_loss ?? lastEval?.loss)?.toFixed(4)} />
+      {state === 'succeeded' && <ResultLine job={job} task={task} trainRows={report?.train_rows} evalRows={report?.eval_rows} peak={last?.gpu_mem_gb} />}
+
+      <div className="metrics" id="train">
+        <Metric k="eval_loss" v={(job.summary?.eval_loss ?? lastEval?.loss)?.toFixed(4)} sub="lower is better" title="Average error on held-out rows the model never trained on. Lower is better." />
         {task === 'image_cls' ? (
           <>
-            <Metric k="accuracy" v={pct(job.summary?.eval_accuracy ?? lastEval?.accuracy)} />
-            <Metric k="macro_f1" v={job.summary?.eval_macro_f1?.toFixed(3)} />
-            <Metric k="images/s" v={last?.images_per_s} />
+            <Metric k="accuracy" v={pct(job.summary?.eval_accuracy ?? lastEval?.accuracy)} sub="held-out images right" title="Share of held-out images (never trained on) the classifier labels correctly." />
+            <Metric k="macro_f1" v={job.summary?.eval_macro_f1?.toFixed(3)} sub="1.0 = every class right" title="Average F1 across classes, so a rare class counts as much as a common one. 1.0 is perfect." />
+            <Metric k="images/s" v={last?.images_per_s} sub="training speed" />
           </>
         ) : (
           <>
-            <Metric k="perplexity" v={(job.summary?.eval_perplexity ?? lastEval?.perplexity)?.toFixed?.(3)} />
-            <Metric k="tokens/s" v={last?.tokens_per_s} />
+            <Metric k="perplexity" v={(job.summary?.eval_perplexity ?? lastEval?.perplexity)?.toFixed?.(3)} sub="closer to 1 = surer" title="How unsure the model is about the right next word on held-out rows. 1.0 would mean always certain." />
+            <Metric k="tokens/s" v={last?.tokens_per_s} sub="training speed" />
           </>
         )}
         <Metric
           k="peak_mem"
           v={last?.gpu_mem_gb != null ? `${last.gpu_mem_gb} GB` : spec.compute.backend === 'local' ? 'CPU' : undefined}
           sub={job.plan ? `plan ~${job.plan.memory.total_gb} GB${last?.gpu_mem_gb != null ? ` · Δ ${delta(last.gpu_mem_gb, job.plan.memory.total_gb)}` : ''}` : undefined}
+          title="Most GPU memory used at any moment, next to what the pre-flight check predicted before the run."
           tone={last?.gpu_mem_gb != null && job.plan && Math.abs(last.gpu_mem_gb - job.plan.memory.total_gb) / job.plan.memory.total_gb <= 0.25 ? 'ok' : undefined}
         />
-        <Metric k="trainable" v={job.summary?.trainable_params != null ? millions(job.summary.trainable_params) : undefined}
+        <Metric k="trainable" title="Weights the training actually changed. With LoRA this is a small adapter; the base model stays frozen." v={job.summary?.trainable_params != null ? millions(job.summary.trainable_params) : undefined}
           sub={job.summary?.trainable_params && job.summary?.total_params ? `${((100 * job.summary.trainable_params) / job.summary.total_params).toFixed(2)}% of ${millions(job.summary.total_params)}` : undefined} />
         <Metric k="train_time" v={job.summary ? `${job.summary.train_runtime_s}s` : undefined} sub={job.summary ? `total ${job.summary.wall_s}s` : undefined} />
       </div>
@@ -147,14 +152,14 @@ export default function RunDetail({ id }: { id: string }) {
 
       {state === 'succeeded' && task !== 'text_sft' && (
         <>
-          <VisionPlayground jobId={id} datasetId={job.dataset_id} task={task} />
+          <div id="try"><VisionPlayground jobId={id} datasetId={job.dataset_id} task={task} /></div>
           <ExportCard jobId={id} method={spec.method} baseModel={spec.base_model} />
         </>
       )}
 
       {state === 'succeeded' && task === 'text_sft' && (
         <>
-          <Playground jobId={id} systemPrompt={spec.dataset.system_prompt} modelLabel={`${spec.base_model} + ${spec.method === 'full' ? 'full fine-tune' : 'LoRA adapter'}`} />
+          <div id="try"><Playground jobId={id} systemPrompt={spec.dataset.system_prompt} modelLabel={`${spec.base_model} + ${spec.method === 'full' ? 'full fine-tune' : 'LoRA adapter'}`} /></div>
           <ExportCard jobId={id} method={spec.method} baseModel={spec.base_model} />
         </>
       )}
@@ -165,9 +170,9 @@ export default function RunDetail({ id }: { id: string }) {
 
 const pct = (x?: number | null) => (x == null ? undefined : `${(100 * x).toFixed(1)}%`)
 
-function Metric({ k, v, sub, tone }: { k: string; v?: string | number | null; sub?: string; tone?: 'ok' | 'warn' }) {
+function Metric({ k, v, sub, tone, title }: { k: string; v?: string | number | null; sub?: string; tone?: 'ok' | 'warn'; title?: string }) {
   return (
-    <div className="metric">
+    <div className="metric" title={title}>
       <div className="metric-label">{k}</div>
       <div className="metric-value">{v ?? '–'}</div>
       {sub && <div className={`metric-sub ${tone ?? ''}`}>{sub}</div>}
@@ -188,4 +193,28 @@ function describe(e: JobEvent): string {
     case 'remote': return e.backend === 'runpod' ? `RunPod pod ${e.pod_id} created (~$${e.cost_per_hr ?? '?'}/hr)` : `remote job started on ${e.backend}`
     default: return e.msg ?? JSON.stringify(e)
   }
+}
+
+/** One plain-language sentence on what happened, for people who don't read loss curves. */
+function ResultLine({ job, task, trainRows, evalRows, peak }: { job: any; task: string; trainRows?: number; evalRows?: number; peak?: number | null }) {
+  const spec = job.spec
+  const where = spec.compute.backend === 'local' ? 'this machine' : `a ${spec.compute.gpu} in your ${spec.compute.backend === 'modal' ? 'Modal' : 'RunPod'} account`
+  const secs = job.summary?.wall_s != null ? `${Math.round(job.summary.wall_s)} seconds` : undefined
+  const planned = job.plan?.memory.total_gb as number | undefined
+  let memory = ''
+  if (peak != null && planned) {
+    const d = (peak - planned) / planned
+    memory = Math.abs(d) <= 0.1 ? ` GPU memory matched the plan (${peak} GB).` : d > 0 ? ` It used ${Math.round(100 * d)}% more GPU memory than planned (${peak} vs ~${planned} GB).` : ` It used ${Math.round(-100 * d)}% less GPU memory than planned (${peak} vs ~${planned} GB).`
+  }
+  const acc = job.summary?.eval_accuracy
+  const headline = task === 'image_cls' ? 'Your image classifier is trained.' : task === 'vlm_sft' ? 'Your vision model is trained.' : 'Your model is trained.'
+  const tested = task === 'image_cls' && acc != null && evalRows
+    ? ` It labelled ${Math.round(acc * evalRows)} of ${evalRows} held-out images correctly (${(100 * acc).toFixed(0)}%).`
+    : evalRows ? ` ${evalRows} examples were held back to test it: try them below.` : ''
+  return (
+    <section className="result">
+      <b>{headline}</b>{' '}
+      Learned from {trainRows ?? 'your'} examples{secs ? ` in ${secs}` : ''} on {where}.{tested}{memory}
+    </section>
+  )
 }

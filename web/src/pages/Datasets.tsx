@@ -1,3 +1,4 @@
+import Journey from '../components/Journey'
 import { useEffect, useRef, useState } from 'react'
 import { api, fmtBytes, fmtTime, type Dataset, type DatasetDetail } from '../api'
 import { go } from '../App'
@@ -37,7 +38,8 @@ export default function Datasets() {
 
   return (
     <>
-      <h1>Datasets</h1>
+      <Journey current="data" />
+      <h1>Your data</h1>
       <p className="lead">
         Upload <code>.jsonl</code>, <code>.json</code>, <code>.csv</code> or <code>.parquet</code>. Each row is a chat (
         <code>messages</code>), an instruction (<code>instruction</code> + <code>output</code>), a <code>prompt</code> +{' '}
@@ -71,7 +73,7 @@ export default function Datasets() {
           <div className="card-head">
             <h2>{open.name}</h2>
             <div className="row">
-              {open.report.ok && <button className="primary" onClick={() => go(`new?dataset=${open.id}`)}>Fine-tune with this →</button>}
+              {open.report.ok && <button className="primary" onClick={() => go(`new?dataset=${open.id}`)}>Train a model with this →</button>}
               <button className="ghost" onClick={() => setOpen(null)}>Close</button>
             </div>
           </div>

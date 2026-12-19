@@ -38,9 +38,9 @@ const ICONS: Record<string, string> = {
 }
 
 const NAV = [
-  { key: 'runs', label: 'Runs' },
-  { key: 'new', label: 'New fine-tune' },
-  { key: 'datasets', label: 'Datasets' },
+  { key: 'runs', label: 'My models' },
+  { key: 'new', label: 'Train a model' },
+  { key: 'datasets', label: 'Data' },
   { key: 'benchmark', label: 'Benchmark' },
   { key: 'settings', label: 'Settings' },
 ]
