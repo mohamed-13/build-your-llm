@@ -57,11 +57,16 @@ class TrainSpec(_Strict):
 
 class EvalSpec(_Strict):
     every_steps: int = Field(default=50, ge=1)
+    generate_samples: int = Field(default=0, ge=0, le=1000, description=(
+        "Text only: after training, answer this many held-out rows greedily and report exact-match accuracy "
+        "against the reference (whitespace and case ignored)."))
+    max_new_tokens: int = Field(default=128, ge=1, le=1024)
 
 
 class OutputSpec(_Strict):
     uri: str = Field(description="Directory where the adapter / model and reports are written.")
     save_merged: bool = False
+    save_model: bool = Field(default=True, description="False skips writing weights (benchmarks).")
     push_to_hub: str | None = Field(default=None, description="HF repo id; private by default.")
 
 

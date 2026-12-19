@@ -1,4 +1,5 @@
 // Thin typed client for the FastAPI back end (server/byollm_server/main.py).
+import { DEMO, demoImageUrl } from './demo'
 
 export type Message = { role: 'system' | 'user' | 'assistant'; content: string }
 
@@ -121,7 +122,8 @@ export const api = {
     call<VisionResult>('POST', `/api/jobs/${id}/vision`, body),
 }
 
-export const imageUrl = (datasetId: string, path: string) => `/api/datasets/${datasetId}/image?path=${encodeURIComponent(path)}`
+export const imageUrl = (datasetId: string, path: string) =>
+  DEMO ? demoImageUrl(datasetId, path) : `/api/datasets/${datasetId}/image?path=${encodeURIComponent(path)}`
 export type VisionSample = { row: number; held_out: boolean; image: string; label: string | null; messages: Message[] | null; reference: string }
 export type VisionResult = { predictions?: { label: string; score: number }[]; text?: string; tokens?: number; ms?: number; variant: string }
 

@@ -1,0 +1,12 @@
+{
+  "job_id": "demo_modal_vlm_qlora",
+  "task": "vlm_sft",
+  "base_model": "HuggingFaceTB/SmolVLM-256M-Instruct",
+  "method": "qlora",
+  "dataset": { "uri": "examples/shapes_vlm.zip", "eval_split": 0.15, "max_seq_len": 256, "image_size": 512 },
+  "lora": { "r": 16, "alpha": 32 },
+  "train": { "epochs": 3, "lr": 2e-4, "batch_size": 4, "grad_accum": 2, "logging_steps": 2 },
+  "eval": { "every_steps": 4 },
+  "output": { "uri": "runs/demo_modal_vlm_qlora" },
+  "compute": { "backend": "modal", "gpu": "T4", "timeout_min": 30 }
+}

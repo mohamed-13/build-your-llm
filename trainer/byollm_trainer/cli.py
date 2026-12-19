@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 
 from .data import DataError, prepare
@@ -70,13 +71,9 @@ def _plan(a: argparse.Namespace) -> int:
         spec.compute.gpu = a.gpu
     stats = None
     if not spec.dataset.uri.startswith("hf://"):
-        from transformers import AutoTokenizer
+        from .stats import dataset_stats
 
-        train, evals, report = prepare(spec.dataset.uri, spec.dataset.format, spec.dataset.column_map,
-                                       spec.dataset.system_prompt, spec.dataset.eval_split)
-        encode_all(train + evals, AutoTokenizer.from_pretrained(spec.base_model), spec.dataset.max_seq_len, report)
-        summarize_token_stats(report)
-        stats = report.token_stats
+        stats, _ = dataset_stats(spec, os.environ.get("HF_TOKEN"))
     print(json.dumps(plan_to_dict(plan_job(spec, stats)), indent=2))
     return 0
 

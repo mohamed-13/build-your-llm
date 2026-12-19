@@ -12,3 +12,7 @@ web/dist/
 *.zip.extracted/
 *.tmp/
 .claude/
+bench/data/
+bench/runs/
+bench/*.log
+web/scripts/*.log

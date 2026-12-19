@@ -58,8 +58,16 @@ STARTUP_MIN = (2.0, 5.0)   # container start + model download (first run is slow
 MFU = {"full": 0.30, "lora": 0.25, "qlora": 0.12}  # model FLOPs utilisation (QLoRA dequantises)
 
 # Measured runs used to sanity-check the formulas: (model, method, gpu, batch, avg tokens, measured GB)
+# Measured peak memory (GB) the activation model below is fitted to:
+# (model, method, gpu, batch, tokens per row, gradient checkpointing, LoRA dropout, measured GB)
 CALIBRATION = [
-    ("Qwen/Qwen2.5-0.5B-Instruct", "qlora", "T4", 4, 70, 1.96),
+    ("Qwen/Qwen2.5-0.5B-Instruct", "qlora", "T4", 4, 70, True, 0.05, 1.96),
+    ("Qwen/Qwen2.5-1.5B-Instruct", "full", "A10G", 8, 222, True, 0.05, 15.46),
+    ("Qwen/Qwen2.5-1.5B-Instruct", "lora", "A10G", 8, 222, True, 0.05, 6.71),
+    ("Qwen/Qwen2.5-1.5B-Instruct", "qlora", "A10G", 8, 222, True, 0.05, 5.73),
+    ("Qwen/Qwen2.5-1.5B-Instruct", "full", "A10G", 8, 222, False, 0.05, 17.33),
+    ("Qwen/Qwen2.5-1.5B-Instruct", "lora", "A10G", 16, 222, False, 0.05, 22.49),
+    ("Qwen/Qwen2.5-1.5B-Instruct", "qlora", "A10G", 8, 222, False, 0.05, 14.76),
 ]
 
 
@@ -75,6 +83,7 @@ class ModelProfile:
     vocab: int
     task: str = "text_sft"
     tokens_per_image: int = 0   # image_cls: patch tokens the encoder sees per image
+    ffn_ratio: float = 4.0      # feed-forward width / hidden size (Qwen2.5 ~5.8, Llama ~2.7-3.5)
 
 
 @dataclass
@@ -186,6 +195,7 @@ def profile_model(model_id: str, trust_remote_code: bool = False, task: str = "t
         hidden=hidden,
         layers=layers,
         vocab=0 if task == "image_cls" else getattr(text_cfg, "vocab_size", 0),
+        ffn_ratio=round((getattr(text_cfg, "intermediate_size", 0) or 4 * hidden) / max(hidden, 1), 3),
         task=task,
         tokens_per_image=tokens_per_image,
     )
@@ -195,7 +205,8 @@ def profile_model(model_id: str, trust_remote_code: bool = False, task: str = "t
 
 
 def estimate_memory(
-    prof: ModelProfile, method: str, lora_r: int, batch: int, seq_len: int, checkpointing: bool, bf16: bool = True
+    prof: ModelProfile, method: str, lora_r: int, batch: int, seq_len: int, checkpointing: bool, bf16: bool = True,
+    lora_dropout: float = 0.05,
 ) -> MemoryBreakdown:
     other = prof.total_params - prof.linear_params  # embeddings, norms, untied lm_head
     if method == "qlora":
@@ -206,15 +217,28 @@ def estimate_memory(
         weights = prof.total_params * (2 if bf16 else 4)
 
     if method == "full":
-        trainable = prof.total_params * (12 if bf16 else 12)  # grad + 2 Adam moments (+ fp32 master)
+        # bf16: gradients and both Adam moments stay bf16 (2 + 2 + 2 bytes). fp16 AMP keeps fp32 master
+        # weights (counted above), so gradients and moments are fp32 (4 + 4 + 4 bytes).
+        trainable = prof.total_params * (6 if bf16 else 12)
     else:
         trainable = prof.lora_params_per_rank * lora_r * 16   # fp32 weight + grad + 2 moments
 
     tokens = batch * seq_len
-    per_layer = 2 if checkpointing else 18  # bytes x hidden per token per layer (16-bit)
-    activations = tokens * prof.hidden * prof.layers * per_layer
-    if checkpointing:
-        activations += tokens * prof.hidden * 34  # one layer recomputed at a time
+    # Bytes saved for backward per token per layer, in units of `hidden` (fitted to CALIBRATION):
+    #  - a 16-bit transformer layer keeps ~12 h plus ~3.3 h per unit of feed-forward width;
+    #  - LoRA dropout keeps a dropped-out copy (+ mask) of each adapted layer's input
+    #    (q, k, v, o, gate, up: 6 h; down: ffn h), which PEFT skips when dropout is 0;
+    #  - QLoRA's k-bit preparation runs norms in fp32, so much of that is stored in fp32.
+    k_base = 12 + 3.3 * prof.ffn_ratio
+    k = k_base
+    if method in ("lora", "qlora") and lora_dropout > 0:
+        k += 4.9 * (6 + prof.ffn_ratio)
+    if method == "qlora":
+        k += 1.55 * k_base
+    if checkpointing:  # only each layer's input is kept; one layer at a time is recomputed in full
+        activations = tokens * prof.hidden * (2 * prof.layers + k)
+    else:
+        activations = tokens * prof.hidden * prof.layers * k
     logits = tokens * prof.vocab * 4 * 3
 
     return MemoryBreakdown(
@@ -274,7 +298,7 @@ def plan_job(
 
     def mem(method=spec.method, batch=t.batch_size, s=seq, ckpt=t.gradient_checkpointing, gpu=None):
         bf16 = cat[gpu]["bf16"] if gpu else True
-        return estimate_memory(prof, method, spec.lora.r, batch, s, ckpt, bf16)
+        return estimate_memory(prof, method, spec.lora.r, batch, s, ckpt, bf16, spec.lora.dropout)
 
     options = []
     for g in gpus:

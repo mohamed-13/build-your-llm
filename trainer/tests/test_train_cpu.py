@@ -84,3 +84,27 @@ def test_spec_rejects_unknown_fields_and_tasks():
         assert JobSpec.model_validate({**good, "task": task}).task == task
     with pytest.raises(ValidationError):
         JobSpec.model_validate({**good, "task": "audio_asr"})
+
+
+def test_generation_eval_and_skip_saving(tmp_path):
+    """eval.generate_samples reports exact match on held-out rows; save_model=False writes no weights."""
+    import json as _json
+    from pathlib import Path as _P
+
+    from byollm_trainer.events import ListSink
+    from byollm_trainer.spec import JobSpec as _J
+    from byollm_trainer.train import run as _run
+
+    ex = _P(__file__).parents[1] / "examples" / "nl2mongo_chat.jsonl"
+    spec = _J.model_validate({
+        "job_id": "g", "base_model": "HuggingFaceTB/SmolLM2-135M-Instruct", "method": "lora",
+        "dataset": {"uri": str(ex), "eval_split": 0.2, "max_seq_len": 192},
+        "lora": {"r": 4, "alpha": 8},
+        "train": {"max_steps": 2, "batch_size": 2, "grad_accum": 1, "logging_steps": 1, "gradient_checkpointing": False},
+        "eval": {"every_steps": 2, "generate_samples": 3, "max_new_tokens": 16},
+        "output": {"uri": str(tmp_path / "out"), "save_model": False}})
+    summary = _run(spec, ListSink())
+    assert summary["generated"] == 3 and 0.0 <= summary["exact_match"] <= 1.0
+    gens = _json.loads((tmp_path / "out" / "generations.json").read_text())
+    assert len(gens) == 3 and {"prediction", "reference", "match"} <= set(gens[0])
+    assert summary["artifacts"] == {} and not (tmp_path / "out" / "adapter").exists()

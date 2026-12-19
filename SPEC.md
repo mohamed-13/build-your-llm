@@ -283,8 +283,8 @@ build-your-llm/
 | **M0** | Trainer core + Modal (CLI only) | `byollm-trainer` runs LoRA on CPU (tiny model) and QLoRA on Modal (Qwen2.5-0.5B), streams events, and saves the adapter to a Modal Volume. CPU tests are green in CI. |
 | **M1** | App skeleton | `docker compose up` serves the UI. Settings (Modal + HF creds), dataset upload + validation, wizard → launches a Modal job → live run page. |
 | **M2** | Evaluate + export | Playground (base vs fine-tuned), metrics, adapter/merged download, push to HF. |
-| **M3** | Vision tasks ✅ | VLM SFT and image classification work from start to finish: zip upload and validation, pre-flight estimate, training, accuracy/F1/confusion matrix, try-an-image playground, export. Verified on CPU; the Modal path is wired (validation, Pillow in the image) but not yet run on a GPU. |
-| **M4** | Demo site + benchmarks | Benchmark published. Recorded fixtures. GitHub Pages demo live. README with GIFs. |
+| **M3** | Vision tasks ✅ | VLM SFT and image classification work from start to finish: zip upload and validation, pre-flight estimate, training, accuracy/F1/confusion matrix, try-an-image playground, export. Verified on CPU; also verified on a Modal T4 (VLM QLoRA and image classification). |
+| **M4** | Demo site + benchmarks ✅ | Benchmark published (bench/, README, in-app Benchmark page). Recorded fixtures (web/scripts/record_demo.py). GitHub Pages demo built by CI from the real UI in demo mode. Screenshots/GIFs in the README: not yet. |
 | **M5** | Self-hosting hardening | Local GPU profile, agent, auth + Caddy public profile, cloud-VM deploy docs. |
 | v1.1 | RunPod + extras | **RunPod backend** (built and tested against a simulated pod; hidden behind `BYOLLM_EXPERIMENTAL_RUNPOD=1` until verified on real RunPod), data assistant, GGUF export, DPO. |
 
@@ -297,5 +297,5 @@ Rough pace: M0–M1 in about 1 week, M2–M4 in about 2 weeks, and M5 in about 1
 2. ~~Data staging for RunPod~~ Decided: uploaded directly to the pod over the authenticated proxy; no third-party storage.
 3. **Unsloth:** use it as an optional faster path for supported text models? It adds dependency risk. Evaluate it after M0.
 4. **Multi-user (Mode B teams):** v1 has one admin login. Are per-user accounts needed?
-5. **Benchmark recipe:** which model, dataset and GPU? Proposal: Qwen2.5-1.5B, a public text-to-SQL or instruction subset, on an A10G, which echoes the NL→MongoDB work.
+5. ~~Benchmark recipe~~ Decided: Qwen2.5-1.5B-Instruct, b-mc2/sql-create-context (2,000 / 200 rows), Modal A10G; results in README and `bench/results/`.
 6. **Name:** "Build Your LLM" / CLI `byollm`. Check that the name is available on GitHub/PyPI.

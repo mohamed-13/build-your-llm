@@ -241,3 +241,14 @@ label.inline input { width: 72px; padding: 5px 8px; }
 .predictions { display: flex; flex-direction: column; gap: 6px; }
 .note.ok { background: var(--ok-soft); color: var(--ok); }
 .bad-text { color: var(--bad); }
+
+/* ---- demo + benchmark */
+.demo-banner { background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3; border-radius: 10px; padding: 10px 14px; margin-bottom: 18px; font-size: 13.5px; }
+.demo-banner a { color: #3730a3; font-weight: 650; }
+.sidebar-foot a { color: inherit; text-decoration: underline; }
+.bench-bars { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 4px; }
+.bench-row { display: grid; grid-template-columns: 110px 1fr 120px; gap: 10px; align-items: center; font-size: 13px; }
+.bench-bar { height: 16px; background: #f3f4f6; border-radius: 4px; overflow: hidden; }
+.bench-bar i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.bench-bar i.full { background: #94a3b8; }
+.bench-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }

@@ -107,3 +107,23 @@ def test_classification_metrics():
 def test_qlora_image_cls_rejected(tmp_path):
     with pytest.raises(ValueError, match="QLoRA"):
         _spec(tmp_path, "image_cls", CLS_MODEL, "shapes_cls.zip", method="qlora")
+
+
+def test_fp16_heads_are_upcast_for_mixed_precision():
+    """Regression (T4 run): a classifier head loaded in fp16 must be trained in fp32."""
+    import torch
+    from peft import get_peft_model
+    from transformers import AutoModelForImageClassification
+
+    from byollm_trainer.train import lora_config, upcast_trainable
+
+    m = AutoModelForImageClassification.from_pretrained(CLS_MODEL, num_labels=3, dtype=torch.float16)
+    from byollm_trainer.spec import LoraSpec
+
+    class S:  # the two fields lora_config reads
+        lora = LoraSpec(r=4, alpha=8)
+    pm = get_peft_model(m, lora_config(S, task_type=None, exclude=["classifier"], modules_to_save=["classifier"]))
+    assert any(p.requires_grad and p.dtype == torch.float16 for p in pm.parameters())
+    assert upcast_trainable(pm) > 0
+    assert all(p.dtype == torch.float32 for p in pm.parameters() if p.requires_grad)
+    assert any(p.dtype == torch.float16 for p in pm.parameters() if not p.requires_grad)  # base stays fp16

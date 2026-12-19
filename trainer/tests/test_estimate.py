@@ -115,3 +115,14 @@ def test_vision_profiles_skip_frozen_parts():
     text_only = profile_model("HuggingFaceTB/SmolLM2-135M-Instruct")
     assert vlm.vocab > 40_000 and vlm.total_params > 250e6
     assert vlm.lora_params_per_rank < 2 * text_only.lora_params_per_rank  # language model only, not SigLIP
+
+
+def test_estimates_match_every_measured_run():
+    """All measured GPU runs (T4 + the A10G benchmark) are predicted within 20% (configs only, no weights)."""
+    from byollm_trainer.estimate import CALIBRATION, GPUS, estimate_memory, profile_model
+
+    profiles = {}
+    for model, method, gpu, batch, seq, ckpt, dropout, measured in CALIBRATION:
+        prof = profiles.setdefault(model, profile_model(model))
+        est = estimate_memory(prof, method, 16, batch, seq, ckpt, GPUS[gpu]["bf16"], dropout).total_gb
+        assert abs(est - measured) / measured < 0.2, (model, method, batch, ckpt, est, measured)

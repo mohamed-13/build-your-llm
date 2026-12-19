@@ -113,6 +113,8 @@ def _run(spec: JobSpec, em: Emitter, out: Path, started: float) -> dict[str, Any
         bundle = build(spec, em, precision, cuda)
     _write_json(out / "data_report.json", bundle.report.to_dict())
     model = bundle.model
+    if precision == "fp16":
+        upcast_trainable(model)
     trainable, total = _param_counts(model)
     em.log(f"trainable params: {trainable:,} / {total:,} ({100 * trainable / total:.2f}%)")
     use_ckpt = spec.train.gradient_checkpointing and spec.task != "image_cls"  # small encoders: not worth it
@@ -181,15 +183,23 @@ def _run(spec: JobSpec, em: Emitter, out: Path, started: float) -> dict[str, Any
             em.eval(step=trainer.state.global_step, final=True, loss=eval_metrics["eval_loss"],
                     perplexity=eval_metrics["eval_perplexity"])
 
+    if spec.eval.generate_samples and spec.task == "text_sft" and bundle.extra.get("eval_examples"):
+        gen = generation_eval(model, bundle.extra["tokenizer"], bundle.extra["eval_examples"],
+                              spec.eval.generate_samples, spec.eval.max_new_tokens, cuda)
+        eval_metrics.update(gen)
+        _write_json(out / "generations.json", gen.pop("generations"))
+        em.eval(step=trainer.state.global_step, final=True, exact_match=gen["exact_match"],
+                generated=gen["generated"])
+
     em.status("saving")
-    artifacts = _save(spec, model, bundle.savers, out, em)
+    artifacts = _save(spec, model, bundle.savers, out, em) if spec.output.save_model else {}
 
     summary = {
         "train_loss": result.training_loss,
         "eval_loss": eval_metrics.get("eval_loss"),
         "eval_perplexity": eval_metrics.get("eval_perplexity"),
-        **{k: eval_metrics[k] for k in ("eval_accuracy", "eval_macro_f1", "confusion_matrix", "per_class")
-           if k in eval_metrics},
+        **{k: eval_metrics[k] for k in ("eval_accuracy", "eval_macro_f1", "confusion_matrix", "per_class",
+                                        "exact_match", "generated", "gen_seconds") if k in eval_metrics},
         "task": spec.task,
         **({"labels": list(bundle.extra["labels"].values())} if "labels" in bundle.extra else {}),
         "steps": trainer.state.global_step,
@@ -205,6 +215,60 @@ def _run(spec: JobSpec, em: Emitter, out: Path, started: float) -> dict[str, Any
     }
     _write_json(out / "summary.json", summary)
     return summary
+
+
+def upcast_trainable(model) -> int:
+    """fp16 mixed precision needs fp32 trainable weights (the gradient scaler refuses fp16 gradients).
+    The frozen base can stay fp16; only adapters and fully trained heads are upcast. Returns how many."""
+    import torch
+
+    n = 0
+    for p in model.parameters():
+        if p.requires_grad and p.dtype in (torch.float16, torch.bfloat16):
+            p.data = p.data.float()
+            n += 1
+    return n
+
+
+def _norm(text: str) -> str:
+    return " ".join(text.strip().rstrip(";").split()).lower()
+
+
+def generation_eval(model, tok, examples, n: int, max_new_tokens: int, cuda: bool) -> dict[str, Any]:
+    """Greedy answers for held-out rows vs their reference: exact match after normalising spaces/case."""
+    import torch
+
+    from .tokenization import ChatRenderer
+
+    rows = [ex for ex in examples if ex.messages and ex.messages[-1]["role"] == "assistant"][:n]
+    if not rows:
+        return {"exact_match": None, "generated": 0, "generations": []}
+    renderer = ChatRenderer(tok)
+    side, tok.padding_side = tok.padding_side, "left"
+    was_training = model.training
+    model.eval()
+    out, hits, t0 = [], 0, time.time()
+    try:
+        for i in range(0, len(rows), 16):
+            batch = rows[i:i + 16]
+            prompts = [renderer.render(ex.messages[:-1], add_generation_prompt=True) for ex in batch]
+            enc = tok(prompts, return_tensors="pt", padding=True, add_special_tokens=not renderer.has_template)
+            if cuda:
+                enc = enc.to("cuda")
+            with torch.no_grad():
+                gen = model.generate(**enc, max_new_tokens=max_new_tokens, do_sample=False, use_cache=True,
+                                     pad_token_id=tok.pad_token_id)
+            for ex, ids in zip(batch, gen[:, enc["input_ids"].shape[1]:]):
+                pred = tok.decode(ids, skip_special_tokens=True)
+                ref = ex.messages[-1]["content"]
+                ok = _norm(pred) == _norm(ref)
+                hits += ok
+                out.append({"row": ex.row, "prediction": pred.strip(), "reference": ref, "match": ok})
+    finally:
+        tok.padding_side = side
+        model.train(was_training)
+    return {"exact_match": round(hits / len(rows), 4), "generated": len(rows),
+            "gen_seconds": round(time.time() - t0, 1), "generations": out}
 
 
 def _checkpointing_args(enabled: bool) -> dict[str, Any]:
@@ -254,7 +318,8 @@ def _build_text(spec: JobSpec, em: Emitter, precision: str, cuda: bool) -> Bundl
             )
         model = get_peft_model(model, lora_config(spec, task_type="CAUSAL_LM"))
     return Bundle(model=model, savers=[tok], train=train_feats, eval=eval_feats,
-                  collator=PadCollator(tok.pad_token_id), report=report)
+                  collator=PadCollator(tok.pad_token_id), report=report,
+                  extra={"eval_examples": eval_ex, "tokenizer": tok})
 
 
 def dtype_for(precision: str, method: str):

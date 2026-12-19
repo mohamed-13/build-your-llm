@@ -1,0 +1,12 @@
+{
+  "job_id": "demo_modal_cls_lora",
+  "task": "image_cls",
+  "base_model": "facebook/dinov2-small",
+  "method": "lora",
+  "dataset": { "uri": "examples/shapes_cls.zip", "eval_split": 0.15 },
+  "lora": { "r": 16, "alpha": 32 },
+  "train": { "epochs": 5, "lr": 5e-4, "batch_size": 16, "grad_accum": 1, "logging_steps": 2, "gradient_checkpointing": false },
+  "eval": { "every_steps": 5 },
+  "output": { "uri": "runs/demo_modal_cls_lora" },
+  "compute": { "backend": "modal", "gpu": "T4", "timeout_min": 30 }
+}

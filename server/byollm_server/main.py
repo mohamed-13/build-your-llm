@@ -36,7 +36,6 @@ MAX_UPLOAD = 2 * 1024**3
 ALLOWED_EXT = {".jsonl", ".json", ".csv", ".parquet", ".zip"}
 IMAGE_MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
 MAX_PLAYGROUND_IMAGE = 10 * 1024 * 1024
-VLM_STATS_SAMPLE = 40  # rows encoded to estimate tokens for the plan (images make this slow-ish)
 
 
 # --------------------------------------------------------------------------- models
@@ -192,43 +191,14 @@ def create_app(cfg: Config | None = None) -> FastAPI:
         d = spec.dataset
         key = (dataset_id, spec.task, spec.base_model, d.max_seq_len, d.image_size, d.system_prompt)
         if key not in token_cache:
+            from byollm_trainer.stats import dataset_stats
+
             try:
-                train, evals, report = prepare_images(d.uri, spec.task, d.eval_split, spec.train.seed, d.system_prompt)
+                _, report = dataset_stats(spec, store.get_secret("hf_token"))
             except DataError as e:
                 raise HTTPException(422, {"message": str(e), "report": e.report.to_dict() if e.report else None})
-            if spec.task == "image_cls":
-                report.token_stats = {"images": len(train) + len(evals)}
-            else:  # encode a sample with the real processor: image tokens depend on the model
-                from transformers import AutoProcessor
-
-                from byollm_trainer.vision_train import configure_vlm_processor, encode_vlm
-
-                try:
-                    proc = AutoProcessor.from_pretrained(spec.base_model, token=store.get_secret("hf_token"),
-                                                         trust_remote_code=spec.trust_remote_code)
-                except Exception as e:  # noqa: BLE001
-                    raise HTTPException(422, {"message": _model_error(spec.base_model, e)}) from e
-                configure_vlm_processor(proc, d.image_size)
-                rows = train + evals
-                sample = rows[:VLM_STATS_SAMPLE]
-                lens, too_long = [], 0
-                for ex in sample:
-                    r = encode_vlm(proc, ex, d.max_seq_len)
-                    if isinstance(r, str):
-                        too_long += r.startswith("too long")
-                    else:
-                        lens.append(len(r["input_ids"]))
-                lens.sort()
-                if lens:
-                    scale = len(rows) / len(sample)
-                    report.token_stats = {
-                        "min": lens[0], "median": lens[len(lens) // 2], "p95": lens[int(0.95 * (len(lens) - 1))],
-                        "max": lens[-1], "total_tokens": int(sum(lens) * scale), "max_seq_len": d.max_seq_len,
-                        "truncated": 0, "sampled_rows": len(sample), "note": "includes image tokens"}
-                if too_long:
-                    report.warnings.append(f"{too_long} of {len(sample)} sampled rows are longer than max_seq_len "
-                                           f"({d.max_seq_len}) and will be skipped. Raise max_seq_len or lower the "
-                                           "image size.")
+            except Exception as e:  # noqa: BLE001 - model / processor download
+                raise HTTPException(422, {"message": _model_error(spec.base_model, e)}) from e
             token_cache[key] = report.to_dict()
         report = token_cache[key]
         return report.get("token_stats"), report
