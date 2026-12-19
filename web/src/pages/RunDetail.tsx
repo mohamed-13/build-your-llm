@@ -52,11 +52,13 @@ export default function RunDetail({ id }: { id: string }) {
     <>
       <div className="title-row">
         <div>
-          <h1>{job.name}</h1>
-          <div className="muted small">{spec.base_model} · {spec.method.toUpperCase()} · {spec.compute.backend === 'local' ? 'this machine' : `${spec.compute.backend === 'modal' ? 'Modal' : 'RunPod'} ${spec.compute.gpu}`} · {job.id}</div>
+          <h1>{job.name}<span className={`pill big ${STATE_CLASS[state] ?? ''}`}>{state.replace('_', ' ')}</span></h1>
+          <div className="subtitle">
+            {spec.base_model} · {spec.method}{spec.method !== 'full' ? ` r${spec.lora.r}` : ''} · {spec.compute.backend === 'local' ? 'this machine' : `${spec.compute.backend}/${spec.compute.gpu}`} · {job.id}
+            {job.summary?.wall_s != null && ` · ${job.summary.wall_s}s`}
+          </div>
         </div>
         <div className="row">
-          <span className={`pill big ${STATE_CLASS[state] ?? ''}`}>{state.replace('_', ' ')}</span>
           {!TERMINAL.has(state) && (
             <button onClick={() => confirm('Cancel this run? Cloud GPUs are stopped too.') && api.cancel(id).then(() => api.job(id).then(setJob))}>
               Cancel
@@ -86,45 +88,53 @@ export default function RunDetail({ id }: { id: string }) {
         </section>
       )}
 
-      <div className="grid-main">
+      <div className="metrics">
+        <Metric k="eval_loss" v={(job.summary?.eval_loss ?? lastEval?.loss)?.toFixed(4)} />
+        {task === 'image_cls' ? (
+          <>
+            <Metric k="accuracy" v={pct(job.summary?.eval_accuracy ?? lastEval?.accuracy)} />
+            <Metric k="macro_f1" v={job.summary?.eval_macro_f1?.toFixed(3)} />
+            <Metric k="images/s" v={last?.images_per_s} />
+          </>
+        ) : (
+          <>
+            <Metric k="perplexity" v={(job.summary?.eval_perplexity ?? lastEval?.perplexity)?.toFixed?.(3)} />
+            <Metric k="tokens/s" v={last?.tokens_per_s} />
+          </>
+        )}
+        <Metric
+          k="peak_mem"
+          v={last?.gpu_mem_gb != null ? `${last.gpu_mem_gb} GB` : spec.compute.backend === 'local' ? 'CPU' : undefined}
+          sub={job.plan ? `plan ~${job.plan.memory.total_gb} GB${last?.gpu_mem_gb != null ? ` · Δ ${delta(last.gpu_mem_gb, job.plan.memory.total_gb)}` : ''}` : undefined}
+          tone={last?.gpu_mem_gb != null && job.plan && Math.abs(last.gpu_mem_gb - job.plan.memory.total_gb) / job.plan.memory.total_gb <= 0.25 ? 'ok' : undefined}
+        />
+        <Metric k="trainable" v={job.summary?.trainable_params != null ? millions(job.summary.trainable_params) : undefined}
+          sub={job.summary?.trainable_params && job.summary?.total_params ? `${((100 * job.summary.trainable_params) / job.summary.total_params).toFixed(2)}% of ${millions(job.summary.total_params)}` : undefined} />
+        <Metric k="train_time" v={job.summary ? `${job.summary.train_runtime_s}s` : undefined} sub={job.summary ? `total ${job.summary.wall_s}s` : undefined} />
+      </div>
+
+      <div className="split">
         <section className="card">
           <div className="card-head">
             <h2>Loss</h2>
-            {last && (
-              <span className="muted small">
-                {state === 'succeeded'
-                  ? `done · ${job.summary?.steps ?? last.total_steps} steps`
-                  : `step ${last.step}/${last.total_steps} · epoch ${last.epoch.toFixed(2)} · ${progress}%`}
-              </span>
-            )}
           </div>
-          {last && <div className="progress"><div style={{ width: `${progress}%` }} /></div>}
+          {last && state !== 'succeeded' && <div className="progress"><div style={{ width: `${progress}%` }} /></div>}
           <LossChart train={metrics.map((m) => [m.step, m.loss])} evalPts={evals.map((e) => [e.step, e.loss])} />
+          <div className="muted small mono">
+            {last ? (state === 'succeeded' ? `done · ${job.summary?.steps ?? last.total_steps} steps` : `step ${last.step}/${last.total_steps} · epoch ${last.epoch.toFixed(2)} · ${progress}%`) : 'waiting for the first step…'}
+            {report && ` · ${report.train_rows} train / ${report.eval_rows} eval rows (${report.format})`}
+          </div>
         </section>
 
-        <section className="card">
-          <h2>Numbers</h2>
-          <div className="kv">
-            <KV k="Train loss (last)" v={last?.loss?.toFixed(4)} />
-            <KV k="Eval loss" v={job.summary?.eval_loss?.toFixed(4) ?? evals[evals.length - 1]?.loss?.toFixed(4)} />
-            {task === 'image_cls' ? (
-              <>
-                <KV k="Eval accuracy" v={pct(job.summary?.eval_accuracy ?? lastEval?.accuracy)} />
-                <KV k="Macro F1" v={job.summary?.eval_macro_f1?.toFixed(3)} />
-                <KV k="Images / s" v={last?.images_per_s} />
-              </>
-            ) : (
-              <>
-                <KV k="Eval perplexity" v={job.summary?.eval_perplexity ?? lastEval?.perplexity} />
-                <KV k="Tokens / s" v={last?.tokens_per_s} />
-              </>
-            )}
-            <KV k="GPU memory (peak)" v={last?.gpu_mem_gb != null ? `${last.gpu_mem_gb} GB` : spec.compute.backend === 'local' ? 'CPU' : undefined} />
-            <KV k="Planned memory" v={job.plan ? `~${job.plan.memory.total_gb} GB` : undefined} />
-            <KV k="Trainable params" v={job.summary?.trainable_params?.toLocaleString()} />
-            <KV k="Training time" v={job.summary ? `${job.summary.train_runtime_s}s (total ${job.summary.wall_s}s)` : undefined} />
+        <section className="card log-card">
+          <h2>Events</h2>
+          <div className="log" ref={logRef}>
+            {events.map((e) => (
+              <div key={e.seq} className={`log-line ev-${e.type} ${e.level ? `lv-${e.level}` : ''}`}>
+                <span className="muted">{new Date(e.ts * 1000).toLocaleTimeString([], { hour12: false })}</span> {describe(e)}
+              </div>
+            ))}
           </div>
-          {report && <div className="muted small">Data: {report.train_rows} train / {report.eval_rows} eval rows, {report.format} format.</div>}
         </section>
       </div>
 
@@ -149,25 +159,24 @@ export default function RunDetail({ id }: { id: string }) {
         </>
       )}
 
-      <section className="card">
-        <h2>Log</h2>
-        <div className="log" ref={logRef}>
-          {events.map((e) => (
-            <div key={e.seq} className={`log-line ${e.type} ${e.level ?? ''}`}>
-              <span className="muted">{new Date(e.ts * 1000).toLocaleTimeString()}</span> {describe(e)}
-            </div>
-          ))}
-        </div>
-      </section>
     </>
   )
 }
 
 const pct = (x?: number | null) => (x == null ? undefined : `${(100 * x).toFixed(1)}%`)
 
-function KV({ k, v }: { k: string; v?: string | number | null }) {
-  return <div className="kv-row"><span className="muted">{k}</span><b>{v ?? '–'}</b></div>
+function Metric({ k, v, sub, tone }: { k: string; v?: string | number | null; sub?: string; tone?: 'ok' | 'warn' }) {
+  return (
+    <div className="metric">
+      <div className="metric-label">{k}</div>
+      <div className="metric-value">{v ?? '–'}</div>
+      {sub && <div className={`metric-sub ${tone ?? ''}`}>{sub}</div>}
+    </div>
+  )
 }
+
+const millions = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(2)} B` : `${(n / 1e6).toFixed(2)} M`)
+const delta = (got: number, want: number) => `${got >= want ? '+' : ''}${Math.round((100 * (got - want)) / want)}%`
 
 function describe(e: JobEvent): string {
   switch (e.type) {
